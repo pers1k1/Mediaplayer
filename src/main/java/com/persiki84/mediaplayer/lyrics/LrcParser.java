@@ -100,10 +100,12 @@ public final class LrcParser {
         for (int next = index + 1; next < sorted.size(); next++) {
             long gap = sorted.get(next).startMs() - start;
             if (gap <= 0L) continue;
+            if (WORD.matcher(sorted.get(index).body()).find()) return start + gap;
             long sung = Math.max(letters * FASTEST_GLYPH_MS, Math.min(letters * SLOWEST_GLYPH_MS, Math.round(gap * GAP_SHARE)));
             return start + Math.min(gap, sung);
         }
         long natural = start + Math.max(LINE_MIN_MS, Math.min(LINE_MAX_MS, letters * GLYPH_MS));
+        if (durationMs > start && WORD.matcher(sorted.get(index).body()).find()) return durationMs;
         return durationMs > start ? Math.min(natural, durationMs) : natural;
     }
 

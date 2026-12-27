@@ -53,7 +53,7 @@ public final class Ink {
     }
 
     public static float width(Font font, Component text, Weight weight, float scale) {
-        return font.getSplitter().stringWidth(Typeface.styled(text, weight, scale * base())) * scale;
+        return font.getSplitter().stringWidth(Typeface.styled(font, text, weight, scale * base())) * scale;
     }
 
     public static float base() {
@@ -134,7 +134,7 @@ public final class Ink {
         if (onGrid) snap(graphics);
         graphics.pose().scale(scale, scale);
         float pixels = QuadArea.pixels(new Matrix3x2f(graphics.pose()));
-        graphics.drawString(font, Typeface.styled(text, weight, pixels), 0, 0, color, false);
+        graphics.drawString(font, Typeface.styled(font, text, weight, pixels), 0, 0, color, false);
         graphics.pose().popMatrix();
     }
 

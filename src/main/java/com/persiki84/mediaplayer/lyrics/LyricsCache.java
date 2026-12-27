@@ -41,7 +41,9 @@ final class LyricsCache {
             }
             LyricsOutcome.Format format = LyricsOutcome.Format.byId(status.length > 2 ? status[2].trim() : "");
             LyricsOutcome stored = parts.length == 3 ? LyricsOutcome.found(parts[2], format, durationMs) : LyricsOutcome.MISSING;
-            if (status[0].equals(FOUND) && stored.found()) return stored;
+            if (status[0].equals(FOUND) && stored.found()) {
+                return status.length > 3 ? stored.from(LyricsOutcome.Origin.valueOf(status[3])) : stored;
+            }
         } catch (IOException | RuntimeException error) {
             Mediaplayer.LOGGER.debug("lyrics cache entry dropped: {}", error.toString());
         }
@@ -52,7 +54,8 @@ final class LyricsCache {
     void write(String key, LyricsOutcome outcome, long now) {
         if (outcome.kind() == LyricsOutcome.Kind.FAILED) return;
 
-        String status = outcome.found() ? FOUND + " " + now + " " + outcome.format().id() : MISSING + " " + now;
+        String status = outcome.found() ? FOUND + " " + now + " " + outcome.format().id() + " " + outcome.origin()
+                : MISSING + " " + now;
         String body = key + "\n" + status + "\n" + outcome.source();
         try {
             Files.createDirectories(folder);

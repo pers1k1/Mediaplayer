@@ -38,10 +38,14 @@ final class DialRow {
         this.width = width;
         this.height = height;
         this.field = new EditBox(font, x + width - FIELD_WIDTH + WELL_PAD, y + (height - 8) / 2, FIELD_WIDTH - WELL_PAD,
-                height, label);
+                height, label) {
+            @Override
+            public void insertText(String input) {
+                if (typeable(input)) super.insertText(input);
+            }
+        };
         field.setBordered(false);
         field.setMaxLength(MAX_LENGTH);
-        field.setFilter(DialRow::typeable);
         field.setValue(format(IslandSettings.dial(dial)));
         field.setResponder(this::accept);
         field.setTooltip(Tooltip.create(Component.translatable(dial.hintKey(), format(dial.min()),
@@ -58,7 +62,7 @@ final class DialRow {
     }
 
     private void accept(String text) {
-        Float value = parse(text);
+        Float value = typeable(text) ? parse(text) : null;
         boolean valid = value != null && value >= dial.min() && value <= dial.max();
         field.setTextColor(valid ? Palette.INK : Palette.PING_BAD);
         if (valid) IslandSettings.set(dial, value);

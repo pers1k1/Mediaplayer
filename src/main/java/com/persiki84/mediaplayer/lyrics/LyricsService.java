@@ -26,9 +26,9 @@ public final class LyricsService {
     private static final int MEMORY_LIMIT = 64;
 
     private static final Object lock = new Object();
-    private static final Map<String, Lyrics> memory = new LinkedHashMap<>(16, 0.75f, true) {
+    private static final Map<String, LyricsOutcome> memory = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Lyrics> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, LyricsOutcome> eldest) {
             return size() > MEMORY_LIMIT;
         }
     };
@@ -36,6 +36,7 @@ public final class LyricsService {
 
     private static MediaTrack queried = MediaTrack.NONE;
     private static TrackQuery query;
+    private static String queryKey = "";
     private static String wanted = "";
     private static long wantedAt;
     private static boolean diskChecked;
@@ -46,6 +47,7 @@ public final class LyricsService {
     private static LyricsSources sources;
     private static LyricsCache cache;
     private static BridgeDrop checkedDrop;
+    private static LyricsOutcome checkedOffer = LyricsOutcome.MISSING;
     private static String checkedKey = "";
 
     private LyricsService() {}
@@ -57,19 +59,30 @@ public final class LyricsService {
         if (query == null || !track.sameTrack(queried) || query.stale(track.durationMs())) {
             queried = track;
             query = TrackQuery.of(track);
+            queryKey = query.key();
         }
         if (track.blind() || !query.searchable()) return Lyrics.NONE;
 
         synchronized (lock) {
-            Lyrics known = memory.get(query.key());
-            if (known != null) return bridged(query, known);
-            schedule(query, now);
+            String key = queryKey;
+            LyricsOutcome known = memory.get(key);
+            LyricsOutcome offer = bridged(query, key);
+            if (known == offer) return known.lyrics();
+            // Line-only Spotify can be shown while looking for words. Do not let
+            // a disk miss or an in-flight public lookup overwrite a better result.
+            if (known == null) schedule(query, key, now, offer.authoritative());
+            if (offer.found() && offer.beats(known)) {
+                if (known != null || offer.authoritative() && diskChecked && key.equals(wanted)) {
+                    memory.put(key, offer);
+                    persist(key, offer);
+                }
+                return offer.lyrics();
+            }
+            return known != null ? known.lyrics() : Lyrics.NONE;
         }
-        return Lyrics.NONE;
     }
 
-    private static void schedule(TrackQuery target, long now) {
-        String key = target.key();
+    private static void schedule(TrackQuery target, String key, long now, boolean skipNetwork) {
         if (!key.equals(wanted)) {
             wanted = key;
             wantedAt = now;
@@ -79,7 +92,7 @@ public final class LyricsService {
         if (flying) return;
         if (!diskChecked && now - wantedAt >= DISK_SETTLE_MS) {
             launch(() -> fromDisk(target, key));
-        } else if (diskChecked && now - wantedAt >= SETTLE_MS && now >= quietUntil && allowed(now)) {
+        } else if (!skipNetwork && diskChecked && now - wantedAt >= SETTLE_MS && now >= quietUntil && allowed(now)) {
             recent.addLast(now);
             launch(() -> fromNetwork(target, key));
         }
@@ -91,24 +104,14 @@ public final class LyricsService {
         return recent.size() < MINUTE_LIMIT && (last == null || now - last >= GAP_MS);
     }
 
-    // WHY: посылка моста приходит, когда ей удобно: после поиска по сети или поверх прошлой записи на
-    // WHY: диске. Она заменяет найденное, только если лучше: пословный текст поверх строчного, любой
-    // WHY: поверх пустоты. Одна посылка сверяется с ключом один раз, а не на каждом кадре
-    private static Lyrics bridged(TrackQuery target, Lyrics known) {
+    private static LyricsOutcome bridged(TrackQuery target, String key) {
         BridgeDrop drop = SpotifyBridge.latest();
-        if (drop == null || drop == checkedDrop && target.key().equals(checkedKey)) return known;
-
-        checkedDrop = drop;
-        checkedKey = target.key();
-        LyricsOutcome offered = LyricsSources.bridged(target);
-        if (!upgrades(offered.lyrics(), known)) return known;
-        memory.put(checkedKey, offered.lyrics());
-        persist(checkedKey, offered);
-        return offered.lyrics();
-    }
-
-    private static boolean upgrades(Lyrics offered, Lyrics known) {
-        return offered.present() && (!known.present() || offered.worded() && !known.worded());
+        if (drop != checkedDrop || !key.equals(checkedKey)) {
+            checkedDrop = drop;
+            checkedKey = key;
+            checkedOffer = drop != null && drop.fits(target) ? drop.outcome() : LyricsOutcome.MISSING;
+        }
+        return checkedOffer;
     }
 
     private static void persist(String key, LyricsOutcome outcome) {
@@ -144,7 +147,7 @@ public final class LyricsService {
     private static void fromDisk(TrackQuery target, String key) {
         LyricsOutcome stored = cache().read(key, target.durationMs(), System.currentTimeMillis());
         synchronized (lock) {
-            if (stored != null) memory.put(key, stored.lyrics());
+            if (stored != null && stored.beats(memory.get(key))) memory.put(key, stored);
             if (key.equals(wanted)) diskChecked = true;
         }
     }
@@ -157,7 +160,6 @@ public final class LyricsService {
             Thread.currentThread().interrupt();
             return;
         }
-        if (outcome.kind() != LyricsOutcome.Kind.FAILED) cache().write(key, outcome, System.currentTimeMillis());
         synchronized (lock) {
             settle(key, outcome, System.nanoTime() / 1_000_000L);
         }
@@ -170,7 +172,10 @@ public final class LyricsService {
             return;
         }
         failures = 0;
-        memory.put(key, outcome.lyrics());
+        if (outcome.beats(memory.get(key))) {
+            memory.put(key, outcome);
+            persist(key, outcome);
+        }
     }
 
     private static LyricsSources sources() {

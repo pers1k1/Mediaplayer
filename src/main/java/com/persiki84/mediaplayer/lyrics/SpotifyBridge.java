@@ -70,10 +70,9 @@ public final class SpotifyBridge {
     }
 
     private static void close() {
-        latest = null;
         retryAt = 0L;
-        if (server == null) return;
-        server.close();
+        if (server != null) server.close();
         server = null;
+        latest = null;
     }
 }

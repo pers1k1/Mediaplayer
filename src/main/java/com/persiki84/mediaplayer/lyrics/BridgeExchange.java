@@ -34,6 +34,16 @@ final class BridgeExchange implements HttpHandler {
                 return;
             }
             allow(exchange.getResponseHeaders(), origin);
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals("/lyrics/status") && exchange.getRequestMethod().equals("GET")) {
+                exchange.getResponseHeaders().set("Cache-Control", "no-store");
+                exchange.sendResponseHeaders(SpotifyBridge.latest() == null ? 204 : 200, NO_BODY);
+                return;
+            }
+            if (!path.equals("/lyrics") && !(path.equals("/lyrics/status") && exchange.getRequestMethod().equals("OPTIONS"))) {
+                exchange.sendResponseHeaders(404, NO_BODY);
+                return;
+            }
             switch (exchange.getRequestMethod()) {
                 case "OPTIONS" -> exchange.sendResponseHeaders(204, NO_BODY);
                 case "POST" -> accept(exchange);
@@ -52,7 +62,7 @@ final class BridgeExchange implements HttpHandler {
 
     private static void allow(Headers headers, String origin) {
         headers.set("Access-Control-Allow-Origin", origin);
-        headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+        headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
         headers.set("Access-Control-Allow-Headers", "Content-Type");
         headers.set("Access-Control-Allow-Private-Network", "true");
         headers.set("Access-Control-Max-Age", "600");

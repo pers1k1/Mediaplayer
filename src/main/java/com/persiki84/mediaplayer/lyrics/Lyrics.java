@@ -14,7 +14,8 @@ public record Lyrics(List<LyricLine> lines) {
     }
 
     public boolean worded() {
-        return lines.stream().anyMatch(line -> !line.words().isEmpty());
+        for (LyricLine line : lines) if (!line.words().isEmpty()) return true;
+        return false;
     }
 
     public int lineAt(long positionMs) {

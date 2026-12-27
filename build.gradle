@@ -1,9 +1,31 @@
 plugins {
-    id 'fabric-loom' version "${loom_version}"
+    id 'fabric-loom' version "${loom_version}" apply false
     id 'com.modrinth.minotaur' version "${minotaur_version}"
 }
 
-version = project.mod_version
+def target = providers.gradleProperty('mc').getOrElse(project.minecraft_version)
+def ports = [
+        '26.1'  : ['0.145.1', '18.0.2'],
+        '26.1.1': ['0.145.4', '18.0.2'],
+        '26.1.2': ['0.155.5', '18.0.2'],
+        '26.2'  : ['0.161.2', '20.0.5'],
+        '26.3'  : ['0.170.0', '21.0.3'],
+        '26.4'  : ['0.169.4', '22.0.0-rc.3'],
+        '26.4.1': ['0.170.1', '22.0.0-rc.3']
+]
+def modern = ports.containsKey(target)
+if (!modern && target != '1.21.11') throw new GradleException("Unsupported Minecraft ${target}")
+apply plugin: modern ? 'net.fabricmc.fabric-loom' : 'fabric-loom'
+def javaLevel = modern ? 25 : 21
+def loaderVersion = target.startsWith('26.4') ? '0.20.1' : project.loader_version
+def apiVersion = modern ? "${ports[target][0]}+${target}" : project.fabric_api_version
+def menuVersion = modern ? ports[target][1] : project.modmenu_version
+if (modern) layout.buildDirectory.set(file("build/${target}"))
+if (modern) {
+    ext.minecraftTarget = target
+    apply from: 'gradle/ports.gradle'
+}
+version = "${project.mod_version}+mc${target}"
 group = project.maven_group
 
 base {
@@ -18,32 +40,46 @@ repositories {
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    modCompileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+    minecraft "com.mojang:minecraft:${target}"
+    if (!modern) mappings loom.officialMojangMappings()
+    add(modern ? 'implementation' : 'modImplementation', "net.fabricmc:fabric-loader:${loaderVersion}")
+    add(modern ? 'implementation' : 'modImplementation', "net.fabricmc.fabric-api:fabric-api:${apiVersion}")
+    add(modern ? 'compileOnly' : 'modCompileOnly', "com.terraformersmc:modmenu:${menuVersion}")
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    workingDir layout.buildDirectory.get().asFile
 }
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') {
-        expand 'version': project.version
+    inputs.property 'loaderVersion', loaderVersion
+    filesMatching(['fabric.mod.json', 'glassmediaplayer.mixins.json']) {
+        expand version: project.version, minecraft: target, javaLevel: javaLevel, loader: loaderVersion
+    }
+    from('spicetify') {
+        include 'glass-lyrics-bridge.js'
+        into 'spicetify'
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    it.options.release = javaLevel
     it.options.encoding = 'UTF-8'
 }
 
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.toVersion(javaLevel)
+    targetCompatibility = JavaVersion.toVersion(javaLevel)
 }
 
 jar {
+    exclude '**/GlassSmoke*.class'
     inputs.property 'archivesName', project.base.archivesName
     from('LICENSE') {
         rename { "${it}_${inputs.properties.archivesName}" }
@@ -62,10 +98,10 @@ def textOrEmpty = { String path ->
 modrinth {
     token = System.getenv('MODRINTH_TOKEN')
     projectId = 'glass-mediaplayer-island'
-    versionNumber = project.mod_version
+    versionNumber = project.version
     versionType = 'release'
-    uploadFile = remapJar
-    gameVersions = [project.minecraft_version]
+    uploadFile = modern ? jar : remapJar
+    gameVersions = [target]
     loaders = ['fabric']
     changelog = textOrEmpty("changelog/${project.mod_version}.md")
     syncBodyFrom = textOrEmpty('MODRINTH.md')

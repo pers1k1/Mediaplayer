@@ -1,0 +1,126 @@
+// Keep 1.21.11 as the editable source tree. Only rename API calls in generated copies.
+// Files with different ownership / resource lifetimes live under src/ports instead.
+def minor = minecraftTarget.tokenize('.')[1].toInteger()
+def names = [
+    'GuiGraphics': 'GuiGraphicsExtractor',
+    'client.gui.render.state.': 'client.renderer.state.gui.',
+    'client.keybinding.v1.KeyBindingHelper': 'client.keymapping.v1.KeyMappingHelper',
+    'KeyBindingHelper.registerKeyBinding': 'KeyMappingHelper.registerKeyMapping',
+    'graphics.drawString(': 'graphics.text(',
+    '.submitGuiElement(': '.addGuiElement(',
+    'renderTransparentBackground(': 'extractTransparentBackground(',
+    'ScreenEvents.afterRender(': 'ScreenEvents.afterExtract(',
+    'renderWidget(': 'extractWidgetRenderState(',
+    'renderBackground(': 'extractBackground(',
+    'public void render(GuiGraphicsExtractor': 'public void extractRenderState(GuiGraphicsExtractor',
+    'super.render(': 'super.extractRenderState(',
+    'method = "render(Lnet/minecraft/client/DeltaTracker;Z)V"': 'method = "extract(Lnet/minecraft/client/DeltaTracker;Z)V"'
+]
+def overlays = []
+if (minor == 1) {
+    names += [
+        'import com.mojang.blaze3d.platform.DepthTestFunction;': 'import com.mojang.blaze3d.pipeline.ColorTargetState;',
+        '.withBlend(BlendFunction.TRANSLUCENT)': '.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))',
+        '.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)': '.withDepthStencilState(java.util.Optional.empty())'
+    ]
+} else {
+    overlays << 'src/ports/26.2'
+    names += [
+        'com.mojang.blaze3d.textures.TextureFormat': 'com.mojang.blaze3d.GpuFormat',
+        'TextureFormat.RGBA8': 'GpuFormat.RGBA8_UNORM',
+        '.getMainRenderTarget()': '.gameRenderer.mainRenderTarget()',
+        'minecraft.options.hideGui': 'minecraft.gui.hud.isHidden()',
+        'minecraft.screen == null': 'minecraft.gui.screen() == null',
+        'minecraft.setScreen(': 'minecraft.gui.setScreen(',
+        'import com.mojang.blaze3d.buffers.GpuBufferSlice;': '',
+        'render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V': 'render()V',
+        'GpuBufferSlice fog, CallbackInfo': 'CallbackInfo',
+        'encoder.writeToTexture(texture, image, level, 0, 0, 0, image.getWidth(), image.getHeight(), 0, 0)': 'encoder.writeToTexture(texture, image, level, 0, 0, 0)'
+    ]
+}
+if (minor >= 3) {
+    names += [
+        'InputConstants.Type.KEYSYM': 'InputConstants.Type.KEYBOARD',
+        'com.mojang.blaze3d.textures.': 'com.mojang.renderpearl.api.textures.',
+        'com.mojang.blaze3d.GpuFormat': 'com.mojang.renderpearl.api.GpuFormat',
+        'com.mojang.blaze3d.systems.CommandEncoder': 'com.mojang.renderpearl.api.commands.CommandEncoder',
+        'com.mojang.blaze3d.pipeline.BlendFunction': 'com.mojang.renderpearl.api.pipeline.BlendFunction',
+        'com.mojang.blaze3d.pipeline.ColorTargetState': 'com.mojang.renderpearl.api.pipeline.ColorTargetState',
+        'com.mojang.blaze3d.PrimitiveTopology': 'com.mojang.renderpearl.api.pipeline.PrimitiveTopology',
+        '.withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)': '.withBindGroupLayout(BindGroupLayouts.PROJECTION).withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)'
+    ]
+}
+if (minor == 3) {
+    names += [
+        'com.mojang.blaze3d.pipeline.RenderPipeline': 'com.mojang.renderpearl.api.pipeline.RenderPipeline',
+        'com.mojang.blaze3d.vertex.VertexFormat': 'com.mojang.renderpearl.api.vertex.VertexFormat'
+    ]
+}
+if (minor == 4) {
+    overlays << 'src/ports/26.4'
+    names += [
+        'GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial': 'GuiGraphicsExtractor graphics',
+        'super.extractRenderState(graphics, mouseX, mouseY, partial)': 'super.extractRenderState(graphics)',
+        'super.extractBackground(graphics, mouseX, mouseY, partial)': 'super.extractBackground(graphics)',
+        '(current, graphics, mouseX, mouseY, delta)': '(current, graphics)',
+        'overlay(graphics, mouseX, mouseY)': 'overlay(graphics, graphics.mouseX(), graphics.mouseY())',
+        'GuiGraphicsExtractor graphics, DeltaTracker tracker': 'GuiGraphicsExtractor graphics',
+        'isHoveredOrFocused()': '(isHovered() || isFocused())',
+        'AbstractTexture': 'TextureHandle',
+        'texture.getTextureView()': 'texture.textureView()',
+        'texture.getSampler()': 'texture.sampler()',
+        'Minecraft.getInstance().getTextureManager().register(SLOTS[next], picture)': 'picture.register(SLOTS[next])',
+        'GlassBackdrop.release();': 'GlassBackdrop.release(); com.persiki84.mediaplayer.island.CoverTexture.releaseAll();',
+        'import net.minecraft.client.renderer.RenderPipelines;': 'import net.minecraft.client.gui.GuiPipeline;',
+        'public static final RenderPipeline ': 'public static final GuiPipeline ',
+        'private static RenderPipeline register(': 'private static GuiPipeline register(',
+        'return RenderPipelines.register(builder.build());': 'return GuiPipeline.of(builder::build);'
+    ]
+}
+def generated = tasks.register('generatePort', Sync) {
+    inputs.property('apiNames', names)
+    filteringCharset = 'UTF-8'
+    from('src/main/java') {
+        exclude { entry -> !entry.directory && overlays.any { root -> file(root + '/' + entry.path).isFile() } }
+    }
+    overlays.each { from(it) }
+    into layout.buildDirectory.dir('generated/port')
+    filesMatching('**/*.java') { details ->
+        boolean guiPipeline = minor == 4 && details.name in ['CardState.java', 'ImageState.java', 'ShapeState.java', 'GlyphRenderStateMixin.java']
+        filter { String line ->
+            String mapped = names.inject(line) { current, old, replacement -> current.replace(old, replacement) }
+            if (guiPipeline) mapped = mapped.replace('com.mojang.blaze3d.pipeline.RenderPipeline', 'net.minecraft.client.gui.GuiPipeline').replace('RenderPipeline', 'GuiPipeline')
+            return mapped
+        }
+    }
+}
+sourceSets.main.java.setSrcDirs([generated])
+
+// 26.2 binds BufferBuilder attributes by name, 26.3+ also needs explicit
+// locations and moves TextureMat before ColorModulator in DynamicTransforms.
+processResources {
+    inputs.property('shaderApi', minor)
+    if (minor >= 2) filesMatching('**/shaders/core/*.?sh') { details ->
+        boolean vertex = details.name.endsWith('.vsh')
+        boolean image = details.name == 'image.vsh'
+        int nextInput = 0
+        int nextOutput = 0
+        def attributes = image ?
+                [TexCoord: 'UV0', Local: 'UV1', HalfSize: 'UV2', Blur: 'Normal', Corner: 'LineWidth'] :
+                [Local: 'UV0', HalfSize: 'UV1', Corner: 'UV2']
+        filter { String line ->
+            if (vertex) {
+                attributes.each { old, replacement -> line = line.replace(old, replacement) }
+                line = line.replace('in vec3 Normal;', 'in vec4 Normal;')
+            }
+            if (minor >= 3) {
+                if (line == '#version 330') return line + '\n#extension GL_ARB_separate_shader_objects : require'
+                if (line.trim() == 'mat4 TextureMat;') return null
+                if (line.trim() == 'mat4 ModelViewMat;') return line + '\n    mat4 TextureMat;'
+                if (line.startsWith('in ') || line.startsWith('flat in ')) return "layout(location = ${nextInput++}) " + line
+                if (line.startsWith('out ') || line.startsWith('flat out ')) return "layout(location = ${nextOutput++}) " + line
+            }
+            return line
+        }
+    }
+}

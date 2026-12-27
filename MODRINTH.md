@@ -11,10 +11,10 @@ Client-only. Not needed on the server.
 - **Letter morph.** The title, artist and timer change letter by letter in a wave, the way labels change on iOS. The timer turns over a single digit each second.
 - **FPS and ping.** Inside the island next to your name, or in their own capsule under it while music plays. The capsule can be hidden while music plays.
 - **Glass.** Refraction along the rim, dispersion and rim light over the real game frame. The glass stays sharp while the island moves; only its contents blur.
-- **Type.** Inter, smooth at any size, with a light glow instead of a dark outline. Switches to the vanilla font in settings.
+- **Type.** Smooth Inter text with per-character Minecraft fallback for missing glyphs. Switch back to the vanilla font in settings.
 - **Synced lyrics.** The line being sung takes the place of the title and lights up letter by letter with the voice, word by word where the lyrics carry word timings. Lines change with the same letter morph, paced by the song: short in fast verses, slow in ballads. The title moves next to the artist in the card, and comes back during the intro and long breaks. An offset setting fixes lyrics that run ahead of or behind the singing. Lyrics are on by default and can be switched off in settings.
-- **Spotify bridge.** Listening in the Spotify desktop app with [Spicetify](https://spicetify.app)? The optional Glass Lyrics Bridge extension (from the [GitHub repository](https://github.com/pers1k1/Mediaplayer/tree/main/spicetify) or the release files) hands the island the lyrics Spotify itself shows, and the word-timed lyrics of Spicy Lyrics when that extension is installed. No token or cookie ever reaches the mod.
-- **Syllable by syllable.** To have lyrics light up syllable by syllable with the real timing of each syllable, as in Spicy Lyrics, you need the Spotify desktop app with [Spicetify](https://spicetify.app), the Spicy Lyrics extension (from the Spicetify Marketplace) and the Glass Lyrics Bridge extension. Without them the island still lights the lyrics in syllables, but their timing is estimated from word timings (LRCLIB, NetEase, Kugou) or from the line.
+- **Spotify bridge.** Install [Spicetify](https://spicetify.app) in desktop Spotify. Copy [glass-lyrics-bridge.js](https://github.com/pers1k1/Mediaplayer/releases/download/v1.1.0/glass-lyrics-bridge.js) to `%APPDATA%\spicetify\Extensions`, then run `spicetify config extensions glass-lyrics-bridge.js` followed by `spicetify apply`. The same file is inside the mod JAR under `spicetify/`. Update the extension along with the mod.
+- **Lyrics priority.** Synced Spicy Lyrics data takes priority. Otherwise the bridge uses valid syllable timestamps from the Spotify client when available. If only line timestamps exist, the island can use other timed lyrics or estimate the pace. The extension sends no Spotify tokens or cookies to Minecraft.
 
 ## Controls
 
@@ -24,7 +24,7 @@ Client-only. Not needed on the server.
 
 ## Requirements
 
-- Minecraft 1.21.11, Fabric Loader 0.19.5 or newer, [Fabric API](https://modrinth.com/mod/fabric-api).
+- Minecraft 1.21.11 (Java 21+) or 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 (Java 25+). Pick the matching JAR and [Fabric API](https://modrinth.com/mod/fabric-api). Use Fabric Loader 0.19.5+ through 26.3 and 0.20.1+ for 26.4 and 26.4.1.
 - Music needs Windows 10 or 11. On other systems the island shows your name, FPS and ping.
 - [ModMenu](https://modrinth.com/mod/modmenu) is optional.
 
@@ -46,7 +46,7 @@ The only network requests the mod makes are the lyrics lookup, and only while th
 - It sends the title and the artist of the playing track. Nothing about you, your game or your computer.
 - One lookup per track (a few requests to the sources above, stopping at the first word-timed lyrics), only after the track has played for a moment, no more than once every 3 seconds and 10 times a minute. Found and missing lyrics are cached in `.minecraft/glassmediaplayer/lyrics`, so a song is looked up once.
 - Switch Lyrics off in settings (`K`) and the mod makes no network requests at all.
-- The Spotify bridge listens on `127.0.0.1:47823` only, never on the network, and accepts lyrics only from the Spotify app (origin `https://*.spotify.com`). It makes no requests of its own. Turn off **Spotify bridge** in settings to close the port.
+- The mod listens on `127.0.0.1:47823` and checks that the browser's Origin header names an HTTPS Spotify domain. This check does not authenticate local processes. Turn off **Spotify bridge** in settings to close the port. The optional Spicetify extension runs inside Spotify, reads the Spicy Lyrics cache and requests available lyrics through the Spotify client.
 
 ## License and credits
 
@@ -66,8 +66,8 @@ The liquid glass look follows ReGlass by RedxAx. The Inter typeface is under the
 - Название, исполнитель и таймер меняются по буквам волной.
 - FPS и пинг в острове или в своей капсуле под ним, капсулу можно скрыть на время музыки.
 - Лирика: поющаяся строка стоит на месте названия и подсвечивается по буквам под голос, смена строк идёт в темпе песни.
-- Мост Spotify: расширение Glass Lyrics Bridge для Spicetify отдаёт острову текст из десктопного Spotify и пословный текст Spicy Lyrics, токены в мод не попадают.
-- Чтобы лирика шла по слогам с настоящим временем каждого слога, как в Spicy Lyrics, нужен десктопный Spotify со [Spicetify](https://spicetify.app), расширение Spicy Lyrics (из Marketplace Spicetify) и расширение Glass Lyrics Bridge. Без них остров тоже подсвечивает слогами, но их время оценивается по словам (LRCLIB, NetEase, Kugou) или по строке.
+- Мост Spotify отдаёт приоритет синхронным текстам Spicy Lyrics. Если их нет, он ищет метки слогов в ответе Spotify. Для символов, которых нет в Inter, используется шрифт Minecraft.
+- Расширение [Glass Lyrics Bridge](https://github.com/pers1k1/Mediaplayer/releases/download/v1.1.0/glass-lyrics-bridge.js) для десктопного Spotify устанавливается через [Spicetify](https://spicetify.app). Инструкция есть в [README](https://github.com/pers1k1/Mediaplayer#мост-spotify-установка). Обнови и расширение, и мод. Для треков без меток слов подсветка идёт по оценке темпа.
 - `K` открывает настройки. Двигать остров: открыть чат и тянуть мышью, колесо меняет размер, правая кнопка возвращает на место.
 
-Требуется Minecraft 1.21.11, Fabric Loader 0.19.5+, Fabric API, для музыки Windows 10 или 11. Мост к плееру: PowerShell запускает скрипт из jar, тот собирает штатным компилятором Windows библиотеку на C# из исходника в том же jar; мост в сеть не ходит. Единственные сетевые запросы это поиск лирики на lrclib.net, в NetEase Cloud Music и в Kugou (только для некириллических названий) по HTTPS: туда уходят название и исполнитель трека. Выключите «Лирику» в настройках, и мод не обращается к сети вовсе. Мост Spotify слушает только `127.0.0.1:47823` и сам запросов не шлёт.
+Для Minecraft 1.21.11 нужна Java 21+, для 26.1–26.4.1 нужна Java 25+. Fabric Loader от 0.19.5 до версии игры 26.3 включительно, с 26.4 от 0.20.1. Нужен Fabric API для выбранной версии. Для музыки нужна Windows 10 или 11. Мост к плееру: PowerShell запускает скрипт из jar, тот собирает штатным компилятором Windows библиотеку на C# из исходника в том же jar; мост в сеть не ходит. Единственные сетевые запросы это поиск лирики на lrclib.net, в NetEase Cloud Music и в Kugou (только для некириллических названий) по HTTPS: туда уходят название и исполнитель трека. Выключите «Лирику» в настройках, и мод не обращается к сети вовсе. Мост Spotify слушает только `127.0.0.1:47823` и сам запросов не шлёт.

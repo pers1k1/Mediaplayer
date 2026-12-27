@@ -1,6 +1,7 @@
 package com.persiki84.mediaplayer.lyrics;
 
 import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -14,7 +15,8 @@ final class BridgeParcel {
     private static final double SHORTEST_MS = 15_000.0;
     private static final double LONGEST_MS = 3.0 * 60.0 * 60.0 * 1000.0;
 
-    private int version;
+    private double version;
+    private String source = "";
     private String title = "";
     private String artist = "";
     private double durationMs = -1.0;
@@ -29,13 +31,15 @@ final class BridgeParcel {
             reader.beginObject();
             while (reader.hasNext()) parcel.field(reader, reader.nextName());
             reader.endObject();
+            if (reader.peek() != JsonToken.END_DOCUMENT) return null;
         }
         return parcel.drop();
     }
 
     private void field(JsonReader reader, String name) throws IOException {
         switch (name) {
-            case "v" -> version = (int) LyricsJson.number(reader);
+            case "v" -> version = LyricsJson.number(reader);
+            case "source" -> source = LyricsJson.text(reader, FIELD_LIMIT);
             case "title" -> title = LyricText.clean(LyricsJson.text(reader, FIELD_LIMIT), FIELD_LIMIT);
             case "artist" -> artist = LyricText.clean(LyricsJson.text(reader, FIELD_LIMIT), FIELD_LIMIT);
             case "durationMs" -> durationMs = LyricsJson.number(reader);
@@ -51,7 +55,8 @@ final class BridgeParcel {
         if (version != VERSION || title.isEmpty() || !timed || !known) return null;
 
         long length = Math.round(durationMs);
-        LyricsOutcome outcome = LyricsOutcome.found(text, LyricsOutcome.Format.byId(format), length);
+        LyricsOutcome.Origin origin = source.equals("spicy") ? LyricsOutcome.Origin.SPICY : LyricsOutcome.Origin.SPOTIFY;
+        LyricsOutcome outcome = LyricsOutcome.found(text, LyricsOutcome.Format.byId(format), length).from(origin);
         return outcome.found() ? new BridgeDrop(title, artist, length, outcome) : null;
     }
 }

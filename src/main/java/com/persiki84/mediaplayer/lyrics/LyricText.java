@@ -29,6 +29,7 @@ public final class LyricText {
             if (mark && (kept == 0 || ++marks > MARKS_PER_LETTER)) continue;
             if (!mark) marks = 0;
             if (space && !mark) {
+                if (kept + 1 >= limit) break;
                 out.append(' ');
                 kept++;
             }

@@ -19,7 +19,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 public final class ChatDrag {
     private static final float SNAP_UNITS = 6.0f;
@@ -53,11 +53,11 @@ public final class ChatDrag {
     private static boolean press(Screen screen, MouseButtonEvent event) {
         if (!IslandBounds.contains(event.x(), event.y())) return true;
 
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             IslandSettings.place(IslandPlacement.DEFAULT);
             return false;
         }
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return true;
 
         dragging = true;
         grabX = (float) event.x() - (IslandBounds.left() + IslandBounds.width() / 2.0f);

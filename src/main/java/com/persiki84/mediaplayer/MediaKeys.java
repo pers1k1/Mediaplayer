@@ -6,7 +6,6 @@ import com.persiki84.mediaplayer.screen.SettingsScreen;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.glfw.GLFW;
 
 public final class MediaKeys {
     private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Mediaplayer.id("main"));
@@ -19,7 +18,7 @@ public final class MediaKeys {
     private MediaKeys() {}
 
     public static void register() {
-        settings = bind("settings", GLFW.GLFW_KEY_K);
+        settings = bind("settings", InputConstants.KEY_K);
         toggle = bind("toggle", InputConstants.UNKNOWN.getValue());
         next = bind("next", InputConstants.UNKNOWN.getValue());
         previous = bind("previous", InputConstants.UNKNOWN.getValue());

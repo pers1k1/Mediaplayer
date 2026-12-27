@@ -1,9 +1,7 @@
 package com.persiki84.mediaplayer.lyrics;
 
-// WHY: порядок источников по точности: пословный текст из моста Spotify (Spicy Lyrics), LRCLIB с
-// WHY: пословной разметкой, пословный yrc NetEase (он знает затянутые слова), пословный KRC Kugou,
-// WHY: потом строчные: мост, LRCLIB, NetEase. Сбой одного источника не записывает песню в
-// WHY: ненайденные: «нет текста» только когда все серверы честно ответили «нет»
+// Check the local bridge between network calls. An unavailable provider is
+// different from a confirmed miss, which is cached for a day.
 final class LyricsSources {
     private static final long SOURCE_PAUSE_MS = 400L;
 
@@ -20,15 +18,19 @@ final class LyricsSources {
 
     LyricsOutcome find(TrackQuery query) throws InterruptedException {
         LyricsOutcome bridged = bridged(query);
-        if (bridged.worded()) return bridged;
+        if (bridged.authoritative()) return bridged;
 
         LyricsOutcome primary = lrclib.find(query);
         if (primary.worded()) return primary;
 
         Thread.sleep(SOURCE_PAUSE_MS);
+        bridged = bridged(query);
+        if (bridged.authoritative()) return bridged;
         LyricsOutcome secondary = netease.find(query);
         if (secondary.worded()) return secondary;
         Thread.sleep(SOURCE_PAUSE_MS);
+        bridged = bridged(query);
+        if (bridged.authoritative()) return bridged;
         LyricsOutcome tertiary = kugou.find(query);
         if (tertiary.worded()) return tertiary;
         if (bridged.found()) return bridged;

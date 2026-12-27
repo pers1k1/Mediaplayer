@@ -35,7 +35,7 @@ public record TrackQuery(String title, String artist, String leadArtist, long du
         return new TrackQuery(title, artist, lead.isEmpty() ? artist : lead, track.durationMs());
     }
 
-    private static String strip(String title) {
+    static String strip(String title) {
         return FEATURING.matcher(NOISE.matcher(title).replaceAll("")).replaceAll("").trim();
     }
 
@@ -52,7 +52,8 @@ public record TrackQuery(String title, String artist, String leadArtist, long du
     // WHY: без длины, то с длиной прошлого трека. Запрос пересобирается, когда длина разошлась больше
     // WHY: чем на допуск поиска, но не на каждом дрожании миллисекунд
     public boolean stale(long reported) {
-        return Math.abs(reported - durationMs) > DURATION_SLACK_MS;
+        return (reported >= SHORTEST_MS) != (durationMs >= SHORTEST_MS)
+                || Math.abs(reported - durationMs) > DURATION_SLACK_MS;
     }
 
     public boolean spelledWithYo() {

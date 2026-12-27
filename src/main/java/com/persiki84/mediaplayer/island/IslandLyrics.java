@@ -8,6 +8,7 @@ import com.persiki84.mediaplayer.lyrics.Lyrics;
 import com.persiki84.mediaplayer.lyrics.LyricsService;
 import com.persiki84.mediaplayer.media.MediaTrack;
 import com.persiki84.mediaplayer.render.Ink;
+import com.persiki84.mediaplayer.render.Typeface;
 import com.persiki84.mediaplayer.render.Weight;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
@@ -35,6 +36,7 @@ final class IslandLyrics {
     private final float[] widths = new float[3];
     private Lyrics measured;
     private float measuredBase;
+    private Object measuredFace;
     private int nextSlot;
 
     LyricLine line(MediaTrack track, long now) {
@@ -51,6 +53,13 @@ final class IslandLyrics {
 
         long at = track.elapsedMs(now) - Math.round(IslandSettings.dial(IslandDial.LYRICS_OFFSET) * 1000.0f);
         int index = lyrics.lineAt(at + LEAD_MS);
+        // Keep a timed line through its last sung word even when the next
+        // line would normally start its transition early.
+        int current = lyrics.lineAt(at);
+        if (current >= 0 && current < index) {
+            LyricLine active = lyrics.lines().get(current);
+            if (!active.words().isEmpty() && active.words().getLast().endMs() > at) index = current;
+        }
         inSong = index >= 0 && !(index + 1 >= lyrics.lines().size() && resting(index, at));
         if (index < 0 || resting(index, at)) return null;
         LyricLine line = lyrics.lines().get(index);
@@ -65,7 +74,7 @@ final class IslandLyrics {
     // WHY: строка выбирается на LEAD_MS раньше своего начала, а подсветка идёт по настоящему времени:
     // WHY: смена строки длится доли секунды, и без упреждения первые слова пелись над ещё приходящей строкой
     private long finishBy(int index) {
-        if (index + 1 >= lyrics.lines().size()) return Long.MAX_VALUE;
+        if (index + 1 >= lyrics.lines().size() || !lyrics.lines().get(index).words().isEmpty()) return Long.MAX_VALUE;
         return lyrics.lines().get(index + 1).startMs() - LEAD_MS - FINISH_MARGIN_MS;
     }
 
@@ -102,7 +111,9 @@ final class IslandLyrics {
     // WHY: дёргала бы стекло каждые две-три секунды. Замер один раз на текст и кегль
     float widest(Font font, float scale) {
         float base = Ink.base();
-        if (measured != lyrics || measuredBase != base) {
+        Object face = Typeface.faceKey(font, Weight.SEMIBOLD, base);
+        if (measured != lyrics || measuredBase != base || measuredFace != face) {
+            measuredFace = face;
             measured = lyrics;
             measuredBase = base;
             Arrays.fill(measuredScales, Float.NaN);

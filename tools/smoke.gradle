@@ -1,0 +1,81 @@
+allprojects { project ->
+    afterEvaluate {
+        def version = findProperty('mc') ?: '1.21.11'
+        layout.buildDirectory.set(file("build/smoke-output/$version"))
+        def minor = version.startsWith('26.') ? version.split('\\.')[1].toInteger() : 0
+        def gui = minor >= 2 ? 'mc.gui.' : 'mc.'
+        def screen = minor >= 2 ? 'mc.gui.screen()' : 'mc.screen'
+        def overlay = minor >= 2 ? 'mc.gui.overlay()' : 'mc.getOverlay()'
+        def after = minor > 0 ? 'afterExtract' : 'afterRender'
+        def args = minor == 4 ? 'current, graphics' : 'current, graphics, x, y, delta'
+        def view = minor == 4 ? 'textureView()' : 'getTextureView()'
+        def sampler = minor == 4 ? 'sampler()' : 'getSampler()'
+        def icon = file('src/main/resources/assets/glassmediaplayer/icon.png').toPath().toUri().toASCIIString()
+        def dir = file("build/smoke-src/$version")
+        dir.mkdirs()
+        new File(dir, 'GlassSmoke.java').setText("""
+package com.persiki84.mediaplayer;
+
+import com.persiki84.mediaplayer.screen.SettingsScreen;
+import com.persiki84.mediaplayer.anim.FrameClock;
+import com.persiki84.mediaplayer.island.IslandArt;
+import com.persiki84.mediaplayer.render.Paint;
+import com.persiki84.mediaplayer.render.QuadArea;
+import com.persiki84.mediaplayer.render.ImageState;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+
+public final class GlassSmoke implements ClientModInitializer {
+    int ticks, draws, images;
+    boolean opened;
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (++ticks > 1200) {
+                Mediaplayer.LOGGER.error("SMOKE TIMEOUT " + draws);
+                mc.stop();
+            } else if (!opened && ${overlay} == null && ${screen} != null && ticks > 10) {
+                opened = true;
+                var screen = new SettingsScreen(null);
+                ${gui}setScreen(screen);
+                var test = net.minecraft.network.chat.Component.literal("漢");
+                var cyr = net.minecraft.network.chat.Component.literal("Ё");
+                var weight = com.persiki84.mediaplayer.render.Weight.SEMIBOLD;
+                var fallback = com.persiki84.mediaplayer.render.Typeface.styled(mc.font, test, weight, 2);
+                var custom = com.persiki84.mediaplayer.render.Typeface.styled(mc.font, cyr, weight, 2);
+                if (fallback != test || custom == cyr || mc.font.width(fallback) <= 0) throw new AssertionError("Glyph fallback");
+                Mediaplayer.LOGGER.info("SMOKE glyph fallback OK");
+                IslandArt.accept(1, java.nio.file.Path.of(java.net.URI.create("${icon}")));
+                ScreenEvents.${after}(screen).register((${args}) -> {
+                    draws++;
+                    if (IslandArt.ready()) {
+                        var texture = mc.getTextureManager().getTexture(IslandArt.texture());
+                        Paint.image(graphics, texture.${view}, texture.${sampler}, new QuadArea(4, 24, 36, 56),
+                                new ImageState.UvArea(0, 0, 1, 1), 5, 1, 0.1f);
+                        images++;
+                    }
+                    com.persiki84.mediaplayer.render.Ink.label(graphics, mc.font,
+                        net.minecraft.network.chat.Component.literal("Ёж AV fi 漢字 조명"),
+                        com.persiki84.mediaplayer.render.Weight.SEMIBOLD, 4, 4, 1.3f, -1, 0);
+                });
+            } else if (draws >= 20 && images >= 5 && FrameClock.frame() > 5) {
+                Mediaplayer.LOGGER.info("SMOKE PASS draws=" + draws + " covers=" + images + " frames=" + FrameClock.frame());
+                mc.stop();
+            }
+        });
+    }
+}
+""", "UTF-8")
+        if (!gradle.startParameter.taskNames.contains('runClient')) throw new GradleException('Use this script only with runClient')
+        tasks.named('jar') { doFirst { throw new GradleException('Do not package the smoke client') } }
+        sourceSets.main.java.srcDir(dir)
+        processResources {
+            inputs.property('smokeTest', true)
+            filesMatching('fabric.mod.json') {
+                filter { String line -> line.replace('"com.persiki84.mediaplayer.MediaplayerClient"', '"com.persiki84.mediaplayer.MediaplayerClient", "com.persiki84.mediaplayer.GlassSmoke"') }
+            }
+        }
+        loom.runs.client.vmArgs("-XX:ActiveProcessorCount=4", "-XX:TieredStopAtLevel=1", "-Xmx1400m")
+        loom.runs.client.runDir("build/smoke/$version")
+    }
+}

@@ -31,7 +31,7 @@ public final class YrcParser {
             LyricLine parsed = line(Long.parseLong(line.group(1)), Long.parseLong(line.group(2)), line.group(3));
             if (!parsed.text().isEmpty() && !CREDIT.matcher(parsed.text()).find()) lines.add(parsed);
         }
-        List<LyricLine> ordered = ordered(lines);
+        List<LyricLine> ordered = ordered(lines, durationMs);
         return LrcParser.sane(ordered, durationMs) ? new Lyrics(ordered) : Lyrics.NONE;
     }
 
@@ -55,12 +55,15 @@ public final class YrcParser {
 
     // WHY: строки в yrc иногда идут не по порядку и заходят друг на друга: порядок по началу, а конец
     // WHY: строки не позже начала следующей, иначе поиск строки по времени держал бы уже спетую
-    private static List<LyricLine> ordered(List<LyricLine> lines) {
-        lines.sort((left, right) -> Long.compare(left.startMs(), right.startMs()));
+    private static List<LyricLine> ordered(List<LyricLine> lines, long durationMs) {
+        lines.sort(java.util.Comparator.comparingLong(LyricLine::startMs)
+                .thenComparing(line -> line.words().isEmpty()));
         List<LyricLine> ordered = new ArrayList<>(lines.size());
         for (int index = 0; index < lines.size(); index++) {
             LyricLine line = lines.get(index);
+            while (index + 1 < lines.size() && lines.get(index + 1).startMs() == line.startMs()) index++;
             long next = index + 1 < lines.size() ? lines.get(index + 1).startMs() : Long.MAX_VALUE;
+            if (durationMs > 0) next = Math.min(next, durationMs);
             long end = Math.max(line.startMs() + 1L, Math.min(line.endMs(), next));
             ordered.add(end == line.endMs() ? line : new LyricLine(line.startMs(), end, line.text(), clipped(line, end)));
         }

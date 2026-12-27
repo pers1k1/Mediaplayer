@@ -26,6 +26,7 @@ final class LyricLineBuilder {
     private void place(String clean, long startMs, long endMs, int used, boolean leading) {
         int at = used;
         if (at > 0 && (spaced || leading)) {
+            if (at + 1 >= LrcParser.TEXT_LIMIT) return;
             text.append(' ');
             at++;
         }
@@ -48,7 +49,7 @@ final class LyricLineBuilder {
 
     private LyricWord word(int index, long start, long end) {
         long[] mark = marks.get(index);
-        long wordStart = Math.max(start, Math.min(end, mark[0]));
+        long wordStart = Math.max(start, Math.min(end - 1L, mark[0]));
         long nextStart = index + 1 < marks.size() ? marks.get(index + 1)[0] : end;
         long wordEnd = mark[1] > 0L ? mark[1] : nextStart;
         return new LyricWord(wordStart, Math.max(wordStart + 1L, Math.min(end, wordEnd)), (int) mark[2], (int) mark[3]);

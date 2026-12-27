@@ -67,7 +67,7 @@ public final class Line {
     // WHY: дробной, прямо из раскладчика строк
     private void measure(Font font, float scale) {
         float pixels = scale * Ink.base();
-        Object face = Typeface.faceKey(weight, pixels);
+        Object face = Typeface.faceKey(font, weight, pixels);
         if (face == measuredFace) return;
 
         measuredFace = face;
@@ -75,7 +75,7 @@ public final class Line {
         float cursor = 0.0f;
         for (int index = 0; index < glyphs.length; index++) {
             offsets[index] = cursor;
-            cursor += font.getSplitter().stringWidth(Typeface.styled(glyphs[index], weight, pixels));
+            cursor += font.getSplitter().stringWidth(Typeface.styled(font, glyphs[index], weight, pixels));
         }
         width = cursor;
     }
